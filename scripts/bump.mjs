@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Moves the bundle to the newest @truenas/mcp on npm, if it is newer than the
-// pinned one: updates server/package.json, server/package-lock.json and the
-// manifest version. Prints the new version, or nothing when already current.
-// In GitHub Actions it also writes version=<new> to $GITHUB_OUTPUT.
+// pinned one: updates server/package.json and server/package-lock.json, and
+// raises the bundle's own version (manifest.json) to the next minor version.
+// Prints the new bundle version, or nothing when already current. In GitHub
+// Actions it also writes bundle=<new bundle version>, version=<new upstream
+// version> and previous=<old upstream version> to $GITHUB_OUTPUT.
 //
 //   node scripts/bump.mjs            bump to npm's "latest" dist-tag
 //   node scripts/bump.mjs 0.1.17     bump to that version
@@ -27,6 +29,12 @@ export function newer(candidate, current) {
   return false;
 }
 
+/** The bundle version after an upstream bump: the next minor version. */
+export function nextBundleVersion(current) {
+  const [major, minor] = parse(current);
+  return `${major}.${minor + 1}.0`;
+}
+
 const npm = (args, cwd = root) =>
   execFileSync('npm', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 
@@ -46,12 +54,15 @@ function main() {
 
   // Edit the version line in place so the rest of the file keeps its layout.
   const text = readFileSync(manifestPath, 'utf8');
-  const updated = text.replace(/("version":\s*")[^"]*(")/, `$1${target}$2`);
-  if (JSON.parse(updated).version !== target) throw new Error('could not update manifest.json version');
+  const bundle = nextBundleVersion(JSON.parse(text).version);
+  const updated = text.replace(/("version":\s*")[^"]*(")/, `$1${bundle}$2`);
+  if (JSON.parse(updated).version !== bundle) throw new Error('could not update manifest.json version');
   writeFileSync(manifestPath, updated);
 
-  console.log(target);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${target}\nprevious=${current}\n`);
+  console.log(bundle);
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `bundle=${bundle}\nversion=${target}\nprevious=${current}\n`);
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

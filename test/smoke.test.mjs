@@ -26,11 +26,12 @@ import { FAKE_KEY, closedPort, filesContaining, resolveLaunch, runToEnd, sandbox
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const version = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')).version;
+const upstream = JSON.parse(readFileSync(join(root, 'server', 'package.json'), 'utf8')).dependencies['@truenas/mcp'];
 const bundle = join(root, 'dist', `truenas-mcp-${version}.mcpb`);
 const offlineRunner = join(root, 'test', 'fixtures', 'run-bundle-offline.mjs');
 // Read-only tool counts seen per upstream version. A version not listed only
 // needs "many" tools, so an upstream bump does not fail on the count alone.
-const EXPECTED_TOOLS = { '0.1.16': 69 }[version];
+const EXPECTED_TOOLS = { '0.1.16': 69 }[upstream];
 function checkToolCount(t, tools) {
   if (EXPECTED_TOOLS !== undefined) assert.equal(tools.length, EXPECTED_TOOLS);
   else assert.ok(tools.length > 20, `expected many tools, got ${tools.length}`);
@@ -77,7 +78,7 @@ async function converse(command, args, env, box) {
     );
     initMs = Date.now() - started;
     assert.equal(init.result?.serverInfo?.name, 'truenas-mcp', server.state.stderr);
-    assert.equal(init.result.serverInfo.version, version);
+    assert.equal(init.result.serverInfo.version, upstream);
     server.notify('notifications/initialized');
 
     tools = (await server.request('tools/list', {})).result.tools;

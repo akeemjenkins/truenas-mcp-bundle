@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "setup": "npm ci --prefix server --omit=dev --ignore-scripts --no-audit --no-fund",
-    "test": "node --test test/fetcher.test.mjs test/launcher.test.mjs test/launch.test.mjs",
+    "test": "node --test test/fetcher.test.mjs test/launcher.test.mjs test/launch.test.mjs test/bump.test.mjs",
     "build": "node scripts/build.mjs",
     "smoke": "node --test test/smoke.test.mjs",
     "validate": "npx -y @anthropic-ai/mcpb@2.1.2 validate manifest.json"

@@ -187,32 +187,39 @@ So a wrong address shows up in tool results and in the log, not as a crash.
    the exit code.
 6. removes the config directory when the process exits.
 
+On Node.js 26 and later, upstream refuses to start when the settings pin a
+certificate ("cannot follow this process's global dispatcher
+(Dispatcher1Wrapper)"): Node 26 ships undici 8, and upstream's checks expect
+undici 7's own default dispatcher. Before starting upstream, the launcher
+installs that default, made with upstream's own undici. Upstream's certificate
+checks then apply as on Node.js 22 and 24, which the smoke test verifies on
+all three.
+
 The launcher never writes to stdout: stdout carries the MCP messages.
 It uses only Node.js built-ins.
 
 ## Versions
 
-The bundle version is the upstream version. Bundle `0.1.16` installs
-`@truenas/mcp@0.1.16`, and its release tag is `v0.1.16`.
+The bundle has its own version, separate from upstream's. Release notes and
+the commit that pins it name the `@truenas/mcp` version it installs (the pin is
+in `server/package.json`). Bundle 1.0.0 installs `@truenas/mcp@0.1.16`; the
+first release, 0.1.16, numbered itself after upstream.
+
+- A new upstream version raises the bundle's minor version (1.0.0 to 1.1.0).
+- A fix to the bundle alone, such as a launcher change, raises the patch
+  version (1.0.0 to 1.0.1).
 
 A daily workflow checks npm for a newer `@truenas/mcp`. It opens a pull
-request that updates `server/package.json`, the lockfile and
-`manifest.json`, after running all checks. To release, merge it and push the
-tag:
+request that updates `server/package.json`, the lockfile and the
+`manifest.json` version, after running all checks. To release, merge it and
+push the tag the pull request names:
 
 ```sh
-git tag v0.1.17 && git push origin v0.1.17
+git tag v1.1.0 && git push origin v1.1.0
 ```
 
 The tag builds the bundle, creates a GitHub release with the `.mcpb`, and
 publishes it to the MCP Registry.
-
-A fix to the bundle alone, such as a launcher change, waits for the next
-upstream release. There is no clean way to number a release of the bundle
-alone. The registry needs a new version for each publish. A pre-release
-suffix such as `0.1.16-1` sorts before `0.1.16`. A build suffix such as
-`0.1.16+1` counts as equal to `0.1.16`, so mcphost would not offer it as an
-update.
 
 ## Build and test
 

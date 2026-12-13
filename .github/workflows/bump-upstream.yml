@@ -61,15 +61,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.bump.outputs.version }}
           PREVIOUS: ${{ steps.bump.outputs.previous }}
+          BUNDLE: ${{ steps.bump.outputs.bundle }}
           BRANCH: bump/truenas-mcp-${{ steps.bump.outputs.version }}
         run: |
           set -euo pipefail
-          sha="$(cut -d' ' -f1 "dist/truenas-mcp-${VERSION}.mcpb.sha256")"
+          sha="$(cut -d' ' -f1 "dist/truenas-mcp-${BUNDLE}.mcpb.sha256")"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
           git add server/package.json server/package-lock.json manifest.json
-          git commit -m "Bump @truenas/mcp to ${VERSION}"
+          git commit -m "Bump @truenas/mcp to ${VERSION} (bundle ${BUNDLE})"
           git push origin "$BRANCH"
           cat > body.md <<EOF
           Bumps the bundled [\`@truenas/mcp\`](https://www.npmjs.com/package/@truenas/mcp) from ${PREVIOUS} to ${VERSION}.
@@ -79,6 +80,7 @@ jobs:
           - Bundle SHA-256 from that build: \`${sha}\`
 
           Before merging, read the upstream changes for config schema changes (the launcher writes the config).
-          After merging, release with: \`git tag v${VERSION} && git push origin v${VERSION}\`
+          Raises the bundle version to ${BUNDLE}.
+          After merging, release with: \`git tag v${BUNDLE} && git push origin v${BUNDLE}\`
           EOF
-          gh pr create --base main --head "$BRANCH" --title "Bump @truenas/mcp to ${VERSION}" --body-file body.md
+          gh pr create --base main --head "$BRANCH" --title "Bump @truenas/mcp to ${VERSION} (bundle ${BUNDLE})" --body-file body.md

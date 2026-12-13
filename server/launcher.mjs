@@ -15,6 +15,7 @@
 //   confirmation prompts (elicitation).
 
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -290,6 +291,39 @@ async function installUpstream({ env, fetch, lockPath }) {
 }
 
 /**
+ * Works around @truenas/mcp refusing to start on Node 26 and later when the
+ * config pins a certificate: "The certificate checks cannot follow this
+ * process's global dispatcher (Dispatcher1Wrapper)".
+ *
+ * Upstream imports undici 7 and builds its certificate checks on top of the
+ * process's global dispatcher, which it accepts only as an Agent (or an
+ * EnvHttpProxyAgent when Node uses the proxy from the environment). Node 26
+ * ships undici 8, and through undici 7 Node's own default reads back as a
+ * Dispatcher1Wrapper. Installing the dispatcher Node would have used, made
+ * with upstream's own undici, lets upstream start; its certificate checks then
+ * apply exactly as on Node 22 and 24. Any other dispatcher is left alone.
+ *
+ * @param {any} undici the undici module @truenas/mcp resolves
+ * @returns {boolean} whether the global dispatcher was replaced
+ */
+export function alignDispatcher(undici, env = process.env, execArgv = process.execArgv) {
+  if (undici.getGlobalDispatcher().constructor.name !== 'Dispatcher1Wrapper') return false;
+  const envProxy = env.NODE_USE_ENV_PROXY === '1' || execArgv.includes('--use-env-proxy');
+  undici.setGlobalDispatcher(envProxy ? new undici.EnvHttpProxyAgent() : new undici.Agent());
+  return true;
+}
+
+/** The undici module the CLI at `cli` imports, or undefined if it has none. */
+function undiciFor(cli) {
+  try {
+    return createRequire(cli)('undici');
+  } catch (error) {
+    if (error?.code === 'MODULE_NOT_FOUND') return undefined;
+    throw error;
+  }
+}
+
+/**
  * Checks the settings, installs @truenas/mcp if needed, writes the config and
  * runs the upstream CLI (`truenas-mcp serve --config <path>`) in this process.
  * From then on the upstream server owns stdio, signals and the exit code. The
@@ -337,6 +371,9 @@ export async function run({ env = process.env, cliPath, fetch = globalThis.fetch
       // Nothing secret is in it; a leftover is harmless.
     }
   });
+
+  const undici = undiciFor(cli);
+  if (undici !== undefined) alignDispatcher(undici);
 
   // Upstream's CLI parses process.argv when its module is evaluated.
   process.argv = [process.execPath, cli, 'serve', '--config', configPath];

@@ -63,8 +63,8 @@ function check() {
         'run npm install --prefix server --package-lock-only --ignore-scripts',
     );
   }
-  if (v.manifest !== v.pinned) {
-    throw new Error(`manifest.json version ${v.manifest} must equal the ${UPSTREAM} version ${v.pinned}`);
+  if (!/^\d+\.\d+\.\d+$/.test(v.manifest ?? '')) {
+    throw new Error(`manifest.json version must be x.y.z, found "${v.manifest}"`);
   }
   // The same checks the launcher makes at first start, so a bad lockfile fails here.
   const plan = planInstall(readJson(join(root, 'server', 'package-lock.json')), { platform: 'linux', arch: 'x64' });

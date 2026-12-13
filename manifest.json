@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "truenas-mcp",
   "display_name": "TrueNAS",
-  "version": "0.1.16",
+  "version": "1.0.0",
   "description": "Read-only access to a TrueNAS system: pools, datasets, snapshots, shares, apps, VMs, alerts and health.",
   "long_description": "Runs the official TrueNAS MCP server (npm package `@truenas/mcp`, https://github.com/truenas/mcp) unmodified, with a small launcher that turns these settings into its config file. This bundle is not made by TrueNAS.\n\n**First start needs internet access.** The bundle contains no TrueNAS code. On first start it downloads the exact `@truenas/mcp` version it pins, and its dependencies (about 8 MB), from registry.npmjs.org, checks each against the pinned sha512, and installs them under `$HOME/packages`. This takes a few seconds. Later starts reuse that install and need no internet. Those packages keep their authors' licenses (AGPL-3.0-only for `@truenas/mcp`).\n\n**Read-only for now.** Tools that change the NAS are turned off. The server asks a person to confirm each change through a prompt in the MCP client (elicitation), and some hosts, such as mcphost, cannot show that prompt yet.\n\n**Setup.** In TrueNAS, create a user for this server, give it read-only access (for example, add it to the group `truenas_readonly_administrators`), and create an API key for that user. Then enter the NAS address, the username and the key here. TrueNAS uses a self-signed certificate unless you installed another one: pin it with its SHA-256 fingerprint.\n\nThe API key is passed to the server as an environment variable and is never written to disk.\n\nThe upstream server is early access: its authors advise against connecting it to production systems.",
   "author": {
@@ -55,7 +55,7 @@
     "tls_fingerprint": {
       "type": "string",
       "title": "Certificate fingerprint (SHA-256)",
-      "description": "Recommended. Trust exactly this certificate, the safe way to accept TrueNAS's self-signed certificate. On any computer that reaches the NAS, run: openssl s_client -connect <nas>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 and paste the output (colons optional). If you replace or renew the certificate, update this value. Leave empty if the certificate is signed by a CA this server trusts.",
+      "description": "Recommended. Trust exactly this certificate, the safe way to accept TrueNAS's self-signed certificate. In mcphost, click Fetch from server next to this field and check that the certificate shown is your NAS's. Elsewhere, on any computer that reaches the NAS, run: openssl s_client -connect <nas>:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 and paste the output (colons optional). If you replace or renew the certificate, update this value. Leave empty if the certificate is signed by a CA this server trusts.",
       "required": false
     },
     "allow_self_signed": {

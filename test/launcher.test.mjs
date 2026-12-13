@@ -9,6 +9,7 @@ import {
   DEFAULT_SYSTEM_NAME,
   ENV,
   SettingsError,
+  alignDispatcher,
   buildConfig,
   cliPathIn,
   makeConfigDir,
@@ -227,5 +228,66 @@ describe('upstream @truenas/mcp', { skip: haveUpstream ? false : 'run "npm run s
     const cli = cliPathIn(join(upstreamDir, '..', '..'));
     assert.ok(existsSync(cli), cli);
     assert.match(cli, /@truenas[\\/]mcp[\\/]dist[\\/]cli\.js$/);
+  });
+});
+
+describe('alignDispatcher (Node 26 and later)', () => {
+  // Node 26 ships undici 8. Through the undici 7 that @truenas/mcp imports,
+  // Node's own default dispatcher reads back as a Dispatcher1Wrapper, which
+  // upstream's certificate checks refuse to build on.
+  class Dispatcher1Wrapper {}
+  function fakeUndici(current) {
+    class Agent { constructor() { this.kind = 'Agent'; } }
+    class EnvHttpProxyAgent { constructor() { this.kind = 'EnvHttpProxyAgent'; } }
+    const calls = [];
+    return {
+      calls,
+      Agent,
+      EnvHttpProxyAgent,
+      getGlobalDispatcher: () => current,
+      setGlobalDispatcher: (d) => calls.push(d),
+    };
+  }
+
+  it("replaces Node's wrapped default with a plain Agent", () => {
+    const undici = fakeUndici(new Dispatcher1Wrapper());
+    assert.equal(alignDispatcher(undici, {}, []), true);
+    assert.equal(undici.calls.length, 1);
+    assert.equal(undici.calls[0].kind, 'Agent');
+  });
+
+  it('keeps the proxy Node was told to use', () => {
+    for (const [env, argv] of [[{ NODE_USE_ENV_PROXY: '1' }, []], [{}, ['--use-env-proxy']]]) {
+      const undici = fakeUndici(new Dispatcher1Wrapper());
+      assert.equal(alignDispatcher(undici, env, argv), true);
+      assert.equal(undici.calls[0].kind, 'EnvHttpProxyAgent');
+    }
+  });
+
+  it('leaves any other dispatcher alone', () => {
+    class Agent {}
+    const undici = fakeUndici(new Agent());
+    assert.equal(alignDispatcher(undici, {}, []), false);
+    assert.equal(undici.calls.length, 0);
+  });
+
+  it('works with the real undici that @truenas/mcp uses, when installed', async (t) => {
+    const cli = (() => {
+      try {
+        return cliPathIn(join(fileURLToPath(new URL('..', import.meta.url)), 'server', 'node_modules'));
+      } catch {
+        return undefined;
+      }
+    })();
+    if (cli === undefined) return t.skip('run npm run setup first');
+    const { createRequire } = await import('node:module');
+    const undici = createRequire(cli)('undici');
+    const before = undici.getGlobalDispatcher();
+    try {
+      alignDispatcher(undici, {}, []);
+      assert.equal(undici.getGlobalDispatcher().constructor.name, before.constructor.name === 'Dispatcher1Wrapper' ? 'Agent' : before.constructor.name);
+    } finally {
+      undici.setGlobalDispatcher(before);
+    }
   });
 });
