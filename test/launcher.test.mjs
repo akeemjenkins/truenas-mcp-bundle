@@ -10,7 +10,7 @@ import {
   ENV,
   SettingsError,
   buildConfig,
-  defaultCliPath,
+  cliPathIn,
   makeConfigDir,
   normalizeFingerprint,
   normalizeHost,
@@ -224,7 +224,7 @@ describe('upstream @truenas/mcp', { skip: haveUpstream ? false : 'run "npm run s
   });
 
   it('is found through its package.json bin entry', () => {
-    const cli = defaultCliPath();
+    const cli = cliPathIn(join(upstreamDir, '..', '..'));
     assert.ok(existsSync(cli), cli);
     assert.match(cli, /@truenas[\\/]mcp[\\/]dist[\\/]cli\.js$/);
   });

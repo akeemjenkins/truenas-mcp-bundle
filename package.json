@@ -2,11 +2,11 @@
   "name": "truenas-mcp-bundle",
   "private": true,
   "description": "MCPB bundle of the official TrueNAS MCP server (@truenas/mcp) for mcphost and other MCPB hosts",
-  "license": "AGPL-3.0-only",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "setup": "npm ci --prefix server --omit=dev --ignore-scripts --no-audit --no-fund",
-    "test": "node --test test/launcher.test.mjs test/launch.test.mjs",
+    "test": "node --test test/fetcher.test.mjs test/launcher.test.mjs test/launch.test.mjs",
     "build": "node scripts/build.mjs",
     "smoke": "node --test test/smoke.test.mjs",
     "validate": "npx -y @anthropic-ai/mcpb@2.1.2 validate manifest.json"

@@ -3,11 +3,11 @@
 // test/fixtures/fake-cli.mjs, so these need no npm install and no NAS.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { EXIT_BAD_SETTINGS } from '../server/launcher.mjs';
+import { EXIT_BAD_SETTINGS, EXIT_INSTALL_FAILED } from '../server/launcher.mjs';
 import { FAKE_KEY, filesContaining, runToEnd, sandbox } from './helpers.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -136,5 +136,70 @@ describe('launcher settings errors (real entry point)', () => {
     assert.equal(result.code, EXIT_BAD_SETTINGS);
     assert.ok(!result.stderr.includes(FAKE_KEY));
     assert.match(result.stderr, /API key contains spaces or line breaks/);
+  });
+});
+
+describe('launcher first start (fake registry, no network)', () => {
+  const fixture = join(here, 'fixtures', 'run-with-fake-registry.mjs');
+
+  function boxFor() {
+    const box = sandbox();
+    for (const d of ['home', 'tmp', 'registry']) mkdirSync(join(box, d));
+    return box;
+  }
+  const envFor = (box, mode) => ({
+    ...childEnv(box, good),
+    FAKE_FETCH: mode,
+    FAKE_REGISTRY_DIR: join(box, 'registry'),
+    FAKE_CLI_REPORT: join(box, 'report.json'),
+    FAKE_CLI_SCAN: box,
+    FAKE_CLI_EXPECT_KEY: FAKE_KEY,
+  });
+  const calls = (box) => JSON.parse(readFileSync(join(box, 'registry', 'calls.json'), 'utf8'));
+  const installs = (box) => {
+    const dir = join(box, 'home', 'packages');
+    return existsSync(dir) ? readdirSync(dir) : [];
+  };
+
+  it('installs the lockfile into $HOME/packages, runs the CLI, and keeps stdout empty', async () => {
+    const box = boxFor();
+    const result = await runToEnd(process.execPath, [fixture], envFor(box, 'registry'));
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout, '', 'nothing on stdout, progress included');
+    assert.match(result.stderr, /truenas-mcp bundle: first start: downloading 2 packages/);
+    assert.match(result.stderr, /truenas-mcp bundle: installed 2 packages/);
+    assert.equal(calls(box).length, 2);
+    const [id] = installs(box);
+    assert.match(id, /^truenas-mcp-0\.1\.16-[0-9a-f]{12}$/);
+    assert.ok(existsSync(join(box, 'home', 'packages', id, '.complete')));
+    const report = JSON.parse(readFileSync(join(box, 'report.json'), 'utf8'));
+    assert.deepEqual(report.argv.slice(0, 2), ['serve', '--config']);
+    assert.equal(report.keyMatches, true);
+    assert.deepEqual(report.filesWithKey, []);
+  });
+
+  it('reuses the install on the next start without the network', async () => {
+    const box = boxFor();
+    assert.equal((await runToEnd(process.execPath, [fixture], envFor(box, 'registry'))).code, 0);
+    rmSync(join(box, 'report.json'));
+    const again = await runToEnd(process.execPath, [fixture], envFor(box, 'offline'));
+    assert.equal(again.code, 0, again.stderr);
+    assert.equal(again.stdout, '');
+    assert.doesNotMatch(again.stderr, /downloading/);
+    assert.deepEqual(calls(box), [], 'no request at all');
+    assert.ok(existsSync(join(box, 'report.json')), 'the CLI ran');
+  });
+
+  it('exits 69 with a clear message when the first start is offline, and installs nothing', async () => {
+    const box = boxFor();
+    const result = await runToEnd(process.execPath, [fixture], envFor(box, 'offline'));
+    assert.equal(result.code, EXIT_INSTALL_FAILED);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /first start needs internet access to registry\.npmjs\.org/);
+    assert.match(result.stderr, /Nothing is installed yet/);
+    assert.match(result.stderr, /ENOTFOUND/);
+    assert.deepEqual(installs(box), []);
+    assert.equal(existsSync(join(box, 'report.json')), false, 'the CLI never ran');
+    assert.deepEqual(readdirSync(join(box, 'tmp')), [], 'no config was written');
   });
 });

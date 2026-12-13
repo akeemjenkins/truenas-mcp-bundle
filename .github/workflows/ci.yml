@@ -21,15 +21,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
-      - name: Install the pinned upstream package
+      - name: Install @truenas/mcp for the config-compatibility test (not bundled)
         run: npm run setup
-      - name: Launcher tests
+      - name: Launcher and fetcher tests
         run: npm test
       - name: Validate manifest.json against the MCPB schema
         run: npm run validate
       - name: Build the bundle
         run: npm run build
-      - name: Smoke-test the bundle
+      - name: Smoke-test the bundle (first start downloads from registry.npmjs.org)
         run: npm run smoke
       - name: Check the build is reproducible
         run: |

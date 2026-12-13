@@ -1,0 +1,26 @@
+TrueNAS MCP bundle
+https://github.com/akeemjenkins/truenas-mcp-bundle
+
+This bundle's own files (the manifest, server/launch.mjs, server/launcher.mjs,
+server/fetcher.mjs, server/package.json and server/package-lock.json) and the
+rest of the repository are licensed under the Apache License, Version 2.0.
+See LICENSE.
+
+The bundle contains no TrueNAS code and no npm package. On first start the
+launcher downloads the unmodified npm package @truenas/mcp and its
+dependencies from https://registry.npmjs.org/: exactly the versions pinned in
+server/package-lock.json, each checked against the lockfile's sha512
+integrity. It installs them under $HOME/packages and runs them from there.
+
+Those packages are not covered by LICENSE. Their licenses are their authors':
+
+- @truenas/mcp and @truenas/mcp-base: AGPL-3.0-only.
+  Source: https://github.com/truenas/mcp
+- @truenas/api-client: declares no license.
+  Source: https://github.com/truenas/api-client-ts
+- The other dependencies: the license each declares in its package.json and
+  license file (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0 and 0BSD for
+  the tree pinned when this was written).
+
+TrueNAS is a trademark of iXsystems, Inc. This bundle is not made or endorsed
+by TrueNAS or iXsystems.

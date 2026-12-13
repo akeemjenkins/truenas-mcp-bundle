@@ -1,9 +1,10 @@
 // Launcher logic for the TrueNAS MCP bundle. Node built-ins only.
 //
 // The bundle host (mcphost, Claude Desktop, ...) passes the user's settings as
-// environment variables (see manifest.json). This module checks them, writes
-// a config file for the unmodified @truenas/mcp server, and runs its CLI in
-// this same process.
+// environment variables (see manifest.json). This module checks them, makes
+// sure the unmodified @truenas/mcp is installed (fetcher.mjs downloads it from
+// registry.npmjs.org on first start), writes a config file for it, and runs
+// its CLI in this same process.
 //
 // Rules:
 // - stdout is the MCP channel. Nothing here writes to stdout.
@@ -17,6 +18,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { InstallError, ensureInstalled } from './fetcher.mjs';
 
 /** Environment variables the manifest sets from user_config. */
 export const ENV = Object.freeze({
@@ -32,8 +34,10 @@ export const DEFAULT_SYSTEM_NAME = 'truenas';
 
 /** Exit code for settings that are missing or invalid. */
 export const EXIT_BAD_SETTINGS = 78; // EX_CONFIG
-/** Exit code for a broken bundle (the upstream package is missing). */
+/** Exit code for a broken bundle or an unwritable directory. */
 export const EXIT_BROKEN_BUNDLE = 70; // EX_SOFTWARE
+/** Exit code when the first-start download or install fails. */
+export const EXIT_INSTALL_FAILED = 69; // EX_UNAVAILABLE
 
 const PREFIX = 'truenas-mcp bundle:';
 
@@ -239,9 +243,9 @@ export function writeConfig(dir, config) {
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** The upstream CLI script inside the bundle, from the package's "bin" field. */
-export function defaultCliPath(serverDir = here) {
-  const pkgDir = join(serverDir, 'node_modules', '@truenas', 'mcp');
+/** The upstream CLI script in a node_modules directory, from the package's "bin" field. */
+export function cliPathIn(nodeModules) {
+  const pkgDir = join(nodeModules, '@truenas', 'mcp');
   const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'));
   const bin = typeof pkg.bin === 'string' ? pkg.bin : pkg.bin?.['truenas-mcp'];
   if (typeof bin !== 'string') throw new Error('@truenas/mcp has no "truenas-mcp" bin entry');
@@ -254,14 +258,47 @@ function fail(code, lines) {
 }
 
 /**
- * Checks the settings, writes the config and runs the upstream CLI
- * (`truenas-mcp serve --config <path>`) in this process. From then on the
- * upstream server owns stdio, signals and the exit code. The config directory
- * is removed when the process exits.
- *
- * @param {{ env?: NodeJS.ProcessEnv, cliPath?: string }} [options]
+ * Installs @truenas/mcp from the lockfile on first start (or reuses the
+ * install) and answers its CLI path. Exits with a clear message on failure.
  */
-export async function run({ env = process.env, cliPath } = {}) {
+async function installUpstream({ env, fetch, lockPath }) {
+  const home = env.HOME || homedir();
+  const log = (message) => process.stderr.write(`${PREFIX} ${message}\n`);
+  if ((env.HTTPS_PROXY || env.https_proxy) && env.NODE_USE_ENV_PROXY !== '1') {
+    log('note: HTTPS_PROXY is set, but the first-start download connects to registry.npmjs.org directly');
+  }
+  let result;
+  try {
+    result = await ensureInstalled({ home, lockPath, fetch, log });
+  } catch (error) {
+    if (!(error instanceof InstallError)) throw error;
+    fail(EXIT_INSTALL_FAILED, [
+      error.offline
+        ? 'the first start needs internet access to registry.npmjs.org, to download the unmodified ' +
+          '@truenas/mcp and its dependencies. Nothing is installed yet; it will try again on the next start.'
+        : 'cannot install @truenas/mcp; nothing was installed, it will try again on the next start.',
+      `  ${error.message}`,
+    ]);
+  }
+  try {
+    return cliPathIn(result.nodeModules);
+  } catch (error) {
+    fail(EXIT_BROKEN_BUNDLE, [
+      `the install in ${result.dir} is broken (${error.message}). Delete that directory and start again.`,
+    ]);
+  }
+}
+
+/**
+ * Checks the settings, installs @truenas/mcp if needed, writes the config and
+ * runs the upstream CLI (`truenas-mcp serve --config <path>`) in this process.
+ * From then on the upstream server owns stdio, signals and the exit code. The
+ * config directory is removed when the process exits.
+ *
+ * Options exist for tests only; the manifest cannot set them.
+ * @param {{ env?: NodeJS.ProcessEnv, cliPath?: string, fetch?: typeof fetch, lockPath?: string }} [options]
+ */
+export async function run({ env = process.env, cliPath, fetch = globalThis.fetch, lockPath = join(here, 'package-lock.json') } = {}) {
   let settings;
   try {
     settings = readSettings(env);
@@ -276,19 +313,9 @@ export async function run({ env = process.env, cliPath } = {}) {
   }
   for (const note of settings.notes) process.stderr.write(`${PREFIX} ${note}\n`);
 
-  let cli = cliPath;
-  if (cli === undefined) {
-    try {
-      cli = defaultCliPath();
-    } catch (error) {
-      fail(EXIT_BROKEN_BUNDLE, [
-        `the bundle is incomplete: cannot find @truenas/mcp in ${join(here, 'node_modules')} ` +
-          `(${error.message}). Reinstall the bundle.`,
-      ]);
-    }
-  }
+  const cli = cliPath ?? (await installUpstream({ env, fetch, lockPath }));
   if (!existsSync(cli)) {
-    fail(EXIT_BROKEN_BUNDLE, [`the bundle is incomplete: ${cli} is missing. Reinstall the bundle.`]);
+    fail(EXIT_BROKEN_BUNDLE, [`${cli} is missing. Delete $HOME/packages and start again.`]);
   }
 
   // The server reads the key from here (apiKeyEnv); store the trimmed value.

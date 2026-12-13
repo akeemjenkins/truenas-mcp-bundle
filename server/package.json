@@ -1,8 +1,8 @@
 {
   "name": "truenas-mcp-bundle-server",
   "private": true,
-  "description": "Runtime dependencies shipped inside the bundle: the unmodified @truenas/mcp package.",
-  "license": "AGPL-3.0-only",
+  "description": "The dependency tree the launcher downloads from registry.npmjs.org on first start: the unmodified @truenas/mcp.",
+  "license": "Apache-2.0",
   "type": "module",
   "dependencies": {
     "@truenas/mcp": "0.1.16"

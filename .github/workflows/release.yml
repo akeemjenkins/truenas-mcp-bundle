@@ -41,8 +41,10 @@ jobs:
         run: |
           set -euo pipefail
           cat > notes.md <<EOF
-          Bundles the unmodified [\`@truenas/mcp@${VERSION}\`](https://www.npmjs.com/package/@truenas/mcp/v/${VERSION})
+          Runs the unmodified [\`@truenas/mcp@${VERSION}\`](https://www.npmjs.com/package/@truenas/mcp/v/${VERSION})
           ([source](https://github.com/truenas/mcp/tree/v${VERSION}), [upstream release notes](https://github.com/truenas/mcp/releases/tag/v${VERSION})).
+          The bundle contains only the launcher: on first start it downloads \`@truenas/mcp\` and its
+          dependencies from registry.npmjs.org (pinned and sha512-checked by the lockfile), so the first start needs internet access.
 
           Read-only: tools that change the NAS are turned off.
 
