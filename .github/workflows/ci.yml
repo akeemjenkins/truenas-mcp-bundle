@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install the pinned upstream package
+        run: npm run setup
+      - name: Launcher tests
+        run: npm test
+      - name: Validate manifest.json against the MCPB schema
+        run: npm run validate
+      - name: Build the bundle
+        run: npm run build
+      - name: Smoke-test the bundle
+        run: npm run smoke
+      - name: Check the build is reproducible
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./manifest.json").version')"
+          first="$(cut -d' ' -f1 "dist/truenas-mcp-${version}.mcpb.sha256")"
+          npm run build
+          second="$(cut -d' ' -f1 "dist/truenas-mcp-${version}.mcpb.sha256")"
+          test "$first" = "$second" || { echo "build is not reproducible: $first != $second"; exit 1; }
+      - name: Render server.json
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./manifest.json").version')"
+          node scripts/server-json.mjs "$version" "dist/truenas-mcp-${version}.mcpb"

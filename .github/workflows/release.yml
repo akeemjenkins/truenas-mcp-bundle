@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Check the tag matches manifest.json
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./manifest.json").version')"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match manifest.json version ${version} (expected v${version})"
+            exit 1
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+      - run: npm run setup
+      - run: npm test
+      - run: npm run validate
+      - run: npm run build
+      - run: npm run smoke
+      - name: Write checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum "truenas-mcp-${VERSION}.mcpb" > checksums.txt
+          cat checksums.txt
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          Bundles the unmodified [\`@truenas/mcp@${VERSION}\`](https://www.npmjs.com/package/@truenas/mcp/v/${VERSION})
+          ([source](https://github.com/truenas/mcp/tree/v${VERSION}), [upstream release notes](https://github.com/truenas/mcp/releases/tag/v${VERSION})).
+
+          Read-only: tools that change the NAS are turned off.
+
+          SHA-256: \`$(cut -d' ' -f1 dist/checksums.txt)\`
+          EOF
+          gh release create "${GITHUB_REF_NAME}" \
+            "dist/truenas-mcp-${VERSION}.mcpb" dist/checksums.txt \
+            --title "${GITHUB_REF_NAME}" --notes-file notes.md --verify-tag
+
+  # A release created with the Actions token does not raise the
+  # `release: published` event, so the registry publish is called directly.
+  mcp-registry:
+    needs: release
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/publish-mcp.yml
+    with:
+      tag: ${{ github.ref_name }}

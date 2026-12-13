@@ -1,0 +1,84 @@
+name: Bump @truenas/mcp
+
+# Once a day, check npm for a newer @truenas/mcp. If there is one, update
+# server/package.json, the lockfile and the manifest version, run the tests
+# and the smoke test, and open a pull request. Merging it does not release:
+# push the tag v<version> after merging.
+#
+# Needs "Allow GitHub Actions to create and approve pull requests" in the
+# repository's Actions settings. A pull request opened with the Actions token
+# does not start other workflows, so this job runs the checks itself; run CI
+# on the branch by hand (workflow_dispatch) if you want it there too.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: bump-upstream
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Check npm for a newer version
+        id: bump
+        run: node scripts/bump.mjs
+      - name: Skip if a pull request for it already exists
+        id: existing
+        if: steps.bump.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: bump/truenas-mcp-${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            echo "Branch $BRANCH already exists; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test the new version
+        if: steps.bump.outputs.version != '' && steps.existing.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          npm run setup
+          npm test
+          npm run validate
+          npm run build
+          npm run smoke
+      - name: Open a pull request
+        if: steps.bump.outputs.version != '' && steps.existing.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          PREVIOUS: ${{ steps.bump.outputs.previous }}
+          BRANCH: bump/truenas-mcp-${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          sha="$(cut -d' ' -f1 "dist/truenas-mcp-${VERSION}.mcpb.sha256")"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add server/package.json server/package-lock.json manifest.json
+          git commit -m "Bump @truenas/mcp to ${VERSION}"
+          git push origin "$BRANCH"
+          cat > body.md <<EOF
+          Bumps the bundled [\`@truenas/mcp\`](https://www.npmjs.com/package/@truenas/mcp) from ${PREVIOUS} to ${VERSION}.
+
+          - Upstream changes: https://github.com/truenas/mcp/compare/v${PREVIOUS}...v${VERSION}
+          - Launcher tests, manifest validation, build and smoke test passed in the bump job.
+          - Bundle SHA-256 from that build: \`${sha}\`
+
+          Before merging, read the upstream changes for config schema changes (the launcher writes the config).
+          After merging, release with: \`git tag v${VERSION} && git push origin v${VERSION}\`
+          EOF
+          gh pr create --base main --head "$BRANCH" --title "Bump @truenas/mcp to ${VERSION}" --body-file body.md
