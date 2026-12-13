@@ -1,0 +1,200 @@
+# TrueNAS MCP bundle
+
+This repository packages the official TrueNAS MCP server as an
+[MCP bundle](https://github.com/modelcontextprotocol/mcpb) (`.mcpb`).
+
+The server is the npm package [`@truenas/mcp`](https://www.npmjs.com/package/@truenas/mcp),
+made by TrueNAS. Its source is at [github.com/truenas/mcp](https://github.com/truenas/mcp).
+This bundle ships it unmodified, with a small launcher. TrueNAS did not make
+this bundle.
+
+The bundle is built for [mcphost](https://github.com/akeemjenkins/mcphost),
+but any MCPB host with Node.js 22 or later can run it, such as Claude Desktop.
+
+The upstream server is in early access. Its authors say not to connect it to
+production systems.
+
+## Read-only for now
+
+The bundle turns off every tool that changes the NAS. You can read pools,
+datasets, snapshots, shares, apps, VMs, alerts and health. You cannot create,
+change, start, stop or delete anything.
+
+Why: the server asks a person to confirm each change. It does this through
+an MCP feature called elicitation: the MCP client shows a form. mcphost
+forwards tools only, not elicitation, so the server would refuse every change
+anyway. Read-only mode also hides those tools, so the assistant does not try
+them.
+
+There is no setting to turn this off. The launcher always writes
+`"readOnly": true`.
+
+## Install in mcphost
+
+mcphost needs a version that runs `node` bundles.
+
+1. Open mcphost and choose to add a server.
+2. Search the MCP Registry for **TrueNAS**, and pick
+   `io.github.akeemjenkins/truenas-mcp`.
+   Or install by URL, with the `.mcpb` link from the
+   [latest release](https://github.com/akeemjenkins/truenas-mcp-bundle/releases/latest).
+3. Fill in the settings (below) and save.
+
+The server starts when the required settings are filled in.
+
+## Settings
+
+| Setting | Required | What to enter |
+|---|---|---|
+| NAS address | yes | The NAS IP address or host name, as the server reaches it. Example: `192.168.1.10`. Add `:port` only if the web UI is not on port 443. mcphost runs in a container on the NAS, so use the NAS's LAN IP, not `localhost`. |
+| TrueNAS username | yes | The user the API key belongs to. Use a dedicated read-only user (below). |
+| API key | yes | The API key of that user. It is stored encrypted and passed to the server as an environment variable. It is never written to disk. |
+| Certificate fingerprint (SHA-256) | no, but recommended | The SHA-256 fingerprint of the NAS certificate. The server then accepts exactly that certificate. This is the safe way to trust TrueNAS's self-signed certificate. |
+| Accept any certificate (less safe) | no | Accepts whatever certificate the NAS presents. Someone on your network could pose as the NAS and capture the API key. Use the fingerprint instead. Ignored when a fingerprint is set. |
+| System name | no | The name the assistant uses for this NAS. Default: `truenas`. |
+
+If the certificate is signed by a CA the server trusts, leave both
+certificate settings empty.
+
+If a setting is missing or wrong, the server does not start. The reason is in
+the server's log (stderr) in mcphost.
+
+## Create a read-only user and API key
+
+Use a dedicated user with the least access that works. Do not use `root` or
+`truenas_admin`. Menu names differ a little between TrueNAS releases.
+
+1. In the TrueNAS web UI, go to **Credentials > Users** and click **Add**.
+2. Username: for example `mcp-readonly`. It needs no password login, no
+   shell and no home directory. Turn on **Disable Password** if your release
+   offers it.
+3. Give it read-only access to the TrueNAS API:
+   - On releases with a **TrueNAS Access** section in the user form, turn it
+     on and pick the **Read-Only Admin** role.
+   - On other releases, add the user to the auxiliary group
+     `truenas_readonly_administrators`.
+     (**Credentials > Groups > Privileges** shows which group has which role.)
+   This gives the `READONLY_ADMIN` role.
+4. Save.
+5. Open the user menu (top right) > **API Keys** > **Add**. Pick the user
+   from step 2 and give the key a name, such as `mcphost`. Save.
+6. Copy the key now. TrueNAS shows it only once.
+
+A few read tools may need more than read-only access, for example to read
+app logs or a VM console. They answer with a permission error. That is
+expected.
+
+The server always connects over HTTPS (`wss://`). This matters: recent
+TrueNAS releases revoke an API key that is used over plain HTTP.
+
+## Get the certificate fingerprint
+
+Run this on any computer that reaches the NAS. Replace `192.168.1.10` with
+the NAS address:
+
+```sh
+openssl s_client -connect 192.168.1.10:443 </dev/null 2>/dev/null \
+  | openssl x509 -noout -fingerprint -sha256
+```
+
+It prints a line like this:
+
+```
+sha256 Fingerprint=AB:CD:EF:...
+```
+
+Paste the whole line, or only the hex part. Colons are optional.
+
+Check the value against the certificate in the TrueNAS web UI
+(**Credentials > Certificates**) if you are unsure who answered.
+
+When you renew or replace the certificate, the server refuses to connect and
+says the certificate changed. Update the fingerprint setting then.
+
+## When the NAS is unreachable
+
+The server still starts. It answers the MCP handshake and lists its tools.
+Each tool call answers that the system is not connected, with the reason,
+such as "refused the connection" or "did not answer within 5s". The server
+retries the connection at most every 30 seconds, when a tool is called.
+
+So a wrong address shows up in tool results and in the log, not as a crash.
+
+## How the launcher works
+
+`server/launch.mjs` runs first. It:
+
+1. reads the settings from the environment variables the manifest sets;
+2. checks them, and exits with a clear message on stderr if one is missing
+   or wrong (exit code 78);
+3. writes a config file for the upstream server into a new private directory
+   in the temp directory (`$TMPDIR/truenas-mcp-XXXXXX/config.json`, mode
+   0600). The config names the environment variable that holds the API key
+   (`apiKeyEnv`), so the key is not in the file. It sets `readOnly: true`.
+4. runs the upstream CLI, `truenas-mcp serve --config <file>`, in the same
+   process. From then on the upstream server owns stdin, stdout, signals and
+   the exit code.
+5. removes the config directory when the process exits.
+
+The launcher never writes to stdout: stdout carries the MCP messages.
+It uses only Node.js built-ins.
+
+## Versions
+
+The bundle version is the upstream version. Bundle `0.1.16` contains
+`@truenas/mcp@0.1.16`, and its release tag is `v0.1.16`.
+
+A daily workflow checks npm for a newer `@truenas/mcp`. It opens a pull
+request that updates `server/package.json`, the lockfile and
+`manifest.json`, after running all checks. To release, merge it and push the
+tag:
+
+```sh
+git tag v0.1.17 && git push origin v0.1.17
+```
+
+The tag builds the bundle, creates a GitHub release with the `.mcpb`, and
+publishes it to the MCP Registry.
+
+A fix to the bundle alone, such as a launcher change, waits for the next
+upstream release. There is no clean way to number a release of the bundle
+alone. The registry needs a new version for each publish. A pre-release
+suffix such as `0.1.16-1` sorts before `0.1.16`. A build suffix such as
+`0.1.16+1` counts as equal to `0.1.16`, so mcphost would not offer it as an
+update.
+
+## Build and test
+
+You need Node.js 22 or later, npm and `zip`.
+
+```sh
+npm run setup      # install the pinned @truenas/mcp into server/node_modules
+npm test           # launcher tests
+npm run validate   # check manifest.json with the official mcpb CLI
+npm run build      # build dist/truenas-mcp-<version>.mcpb and print its SHA-256
+npm run smoke      # unpack the bundle, start it, and talk MCP to it
+```
+
+The smoke test needs no NAS. It points the server at a closed port and
+checks the handshake, the tool list, that every tool is read-only, and that
+a tool call reports the system as not connected.
+
+The build is reproducible: the same inputs give the same SHA-256.
+
+## Licensing
+
+`@truenas/mcp` is licensed under the GNU Affero General Public License v3.0
+only (AGPL-3.0-only). This bundle redistributes it unmodified, so the bundle
+is distributed under the same license. See [LICENSE](LICENSE).
+
+The source of the bundled server is at
+[github.com/truenas/mcp](https://github.com/truenas/mcp) (tag `v<version>`)
+and on npm. The bundle's `NOTICE` file names the exact version and source.
+The launcher and build scripts in this repository are also AGPL-3.0-only.
+
+The bundle's dependencies keep their own licenses, in their folders under
+`server/node_modules`. One of them, `@truenas/api-client`, declares no
+license.
+
+TrueNAS is a trademark of iXsystems, Inc. This project is not affiliated with
+or endorsed by TrueNAS or iXsystems.
