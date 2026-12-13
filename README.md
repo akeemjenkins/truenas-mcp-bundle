@@ -5,8 +5,12 @@ This repository packages the official TrueNAS MCP server as an
 
 The server is the npm package [`@truenas/mcp`](https://www.npmjs.com/package/@truenas/mcp),
 made by TrueNAS. Its source is at [github.com/truenas/mcp](https://github.com/truenas/mcp).
-This bundle ships it unmodified, with a small launcher. TrueNAS did not make
-this bundle.
+TrueNAS did not make this bundle.
+
+The bundle contains only a small launcher, about 35 KB. It contains no
+TrueNAS code. On first start, the launcher downloads the unmodified
+`@truenas/mcp` and its dependencies from registry.npmjs.org, much as
+`npx @truenas/mcp` would, and then runs it.
 
 The bundle is built for [mcphost](https://github.com/akeemjenkins/mcphost),
 but any MCPB host with Node.js 22 or later can run it, such as Claude Desktop.
@@ -41,6 +45,51 @@ mcphost needs a version that runs `node` bundles.
 3. Fill in the settings (below) and save.
 
 The server starts when the required settings are filled in.
+
+## First start
+
+The first start needs internet access to registry.npmjs.org. It downloads
+the exact `@truenas/mcp` version the bundle pins, and its dependencies:
+about 100 packages, 8 MB. This takes a few seconds. Progress goes to the
+server's log.
+
+If the first start has no internet access, the server stops with exit code
+69 and says so in the log. Nothing is installed. It tries again on the next
+start.
+
+Later starts reuse the install and need no internet.
+
+Each download must:
+
+- come from `https://registry.npmjs.org/`, as named in the bundle's
+  `server/package-lock.json`;
+- match the lockfile's sha512 hash. Every package is downloaded and checked
+  before anything is written to disk.
+
+Each tarball is unpacked with Node.js built-ins only. Only regular files and
+folders are accepted. Absolute paths, `..`, links and device files are
+refused. Files get mode 0644, or 0755 if they were executable. No package
+scripts are run.
+
+### Where files live
+
+| What | Where | In mcphost |
+|---|---|---|
+| Installed packages | `$HOME/packages/truenas-mcp-<version>-<hash>/node_modules` | `/data/servers/<name>/home/packages/...` |
+| Config file (no API key) | `$TMPDIR/truenas-mcp-XXXXXX/config.json`, removed on exit | `/data/servers/<name>/tmp/...` |
+
+`<hash>` is part of the SHA-256 of the lockfile. A new bundle version has a
+new lockfile, so it installs into a new folder. The old folder is removed
+after the new install succeeds. Other folders in `$HOME/packages` are left
+alone.
+
+### Download again
+
+Delete `$HOME/packages` and restart the server. In mcphost that is
+`/data/servers/<name>/home/packages`.
+
+Removing the server in mcphost and adding it again also works, but it clears
+the server's settings too.
 
 ## Settings
 
@@ -127,21 +176,23 @@ So a wrong address shows up in tool results and in the log, not as a crash.
 1. reads the settings from the environment variables the manifest sets;
 2. checks them, and exits with a clear message on stderr if one is missing
    or wrong (exit code 78);
-3. writes a config file for the upstream server into a new private directory
+3. makes sure `@truenas/mcp` is installed under `$HOME/packages`, and
+   downloads it if not (see [First start](#first-start));
+4. writes a config file for the upstream server into a new private directory
    in the temp directory (`$TMPDIR/truenas-mcp-XXXXXX/config.json`, mode
    0600). The config names the environment variable that holds the API key
    (`apiKeyEnv`), so the key is not in the file. It sets `readOnly: true`.
-4. runs the upstream CLI, `truenas-mcp serve --config <file>`, in the same
+5. runs the upstream CLI, `truenas-mcp serve --config <file>`, in the same
    process. From then on the upstream server owns stdin, stdout, signals and
    the exit code.
-5. removes the config directory when the process exits.
+6. removes the config directory when the process exits.
 
 The launcher never writes to stdout: stdout carries the MCP messages.
 It uses only Node.js built-ins.
 
 ## Versions
 
-The bundle version is the upstream version. Bundle `0.1.16` contains
+The bundle version is the upstream version. Bundle `0.1.16` installs
 `@truenas/mcp@0.1.16`, and its release tag is `v0.1.16`.
 
 A daily workflow checks npm for a newer `@truenas/mcp`. It opens a pull
@@ -168,33 +219,42 @@ update.
 You need Node.js 22 or later, npm and `zip`.
 
 ```sh
-npm run setup      # install the pinned @truenas/mcp into server/node_modules
-npm test           # launcher tests
+npm test           # launcher and fetcher tests (no network)
 npm run validate   # check manifest.json with the official mcpb CLI
 npm run build      # build dist/truenas-mcp-<version>.mcpb and print its SHA-256
 npm run smoke      # unpack the bundle, start it, and talk MCP to it
 ```
 
-The smoke test needs no NAS. It points the server at a closed port and
-checks the handshake, the tool list, that every tool is read-only, and that
-a tool call reports the system as not connected.
+`npm run setup` installs the pinned `@truenas/mcp` into `server/node_modules`
+with npm. Only one test uses it: it checks the launcher's config with
+upstream's own parser. Without it, that test is skipped. The bundle never
+includes `server/node_modules`.
+
+The smoke test needs no NAS. It needs the network, because the first start
+downloads from npm. It points the server at a closed port and checks the
+handshake, the tool list, that every tool is read-only, and that a tool call
+reports the system as not connected. Then it starts the server again with
+every download failing, to check that the install is reused.
 
 The build is reproducible: the same inputs give the same SHA-256.
 
 ## Licensing
 
-`@truenas/mcp` is licensed under the GNU Affero General Public License v3.0
-only (AGPL-3.0-only). This bundle redistributes it unmodified, so the bundle
-is distributed under the same license. See [LICENSE](LICENSE).
+This repository and the bundle's own files are licensed under the Apache
+License, Version 2.0, like mcphost. See [LICENSE](LICENSE) and
+[NOTICE](NOTICE).
 
-The source of the bundled server is at
-[github.com/truenas/mcp](https://github.com/truenas/mcp) (tag `v<version>`)
-and on npm. The bundle's `NOTICE` file names the exact version and source.
-The launcher and build scripts in this repository are also AGPL-3.0-only.
+The bundle does not contain or redistribute `@truenas/mcp` or any other npm
+package. On first start it downloads the unmodified packages from
+registry.npmjs.org, at the versions pinned in `server/package-lock.json`.
+Their licenses are their authors':
 
-The bundle's dependencies keep their own licenses, in their folders under
-`server/node_modules`. One of them, `@truenas/api-client`, declares no
-license.
+- `@truenas/mcp` and `@truenas/mcp-base`: AGPL-3.0-only. Source:
+  [github.com/truenas/mcp](https://github.com/truenas/mcp).
+- `@truenas/api-client`: declares no license. Source:
+  [github.com/truenas/api-client-ts](https://github.com/truenas/api-client-ts).
+- The other dependencies: the license each declares (MIT, ISC, BSD,
+  Apache-2.0 and 0BSD today).
 
 TrueNAS is a trademark of iXsystems, Inc. This project is not affiliated with
 or endorsed by TrueNAS or iXsystems.
