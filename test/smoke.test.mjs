@@ -55,7 +55,7 @@ function launchEnv(box, values) {
 }
 
 const installs = (box) => {
-  const p = join(box, 'home', 'packages');
+  const p = join(box, 'home', '.cache', 'truenas-mcp', 'packages');
   return existsSync(p) ? readdirSync(p) : [];
 };
 

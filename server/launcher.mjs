@@ -315,7 +315,7 @@ export async function run({ env = process.env, cliPath, fetch = globalThis.fetch
 
   const cli = cliPath ?? (await installUpstream({ env, fetch, lockPath }));
   if (!existsSync(cli)) {
-    fail(EXIT_BROKEN_BUNDLE, [`${cli} is missing. Delete $HOME/packages and start again.`]);
+    fail(EXIT_BROKEN_BUNDLE, [`${cli} is missing. Delete $HOME/.cache/truenas-mcp and start again.`]);
   }
 
   // The server reads the key from here (apiKeyEnv); store the trimmed value.

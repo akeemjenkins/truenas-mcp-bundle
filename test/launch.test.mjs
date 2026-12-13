@@ -157,11 +157,11 @@ describe('launcher first start (fake registry, no network)', () => {
   });
   const calls = (box) => JSON.parse(readFileSync(join(box, 'registry', 'calls.json'), 'utf8'));
   const installs = (box) => {
-    const dir = join(box, 'home', 'packages');
+    const dir = join(box, 'home', '.cache', 'truenas-mcp', 'packages');
     return existsSync(dir) ? readdirSync(dir) : [];
   };
 
-  it('installs the lockfile into $HOME/packages, runs the CLI, and keeps stdout empty', async () => {
+  it('installs the lockfile into $HOME/.cache/truenas-mcp/packages, runs the CLI, and keeps stdout empty', async () => {
     const box = boxFor();
     const result = await runToEnd(process.execPath, [fixture], envFor(box, 'registry'));
     assert.equal(result.code, 0, result.stderr);
@@ -171,7 +171,7 @@ describe('launcher first start (fake registry, no network)', () => {
     assert.equal(calls(box).length, 2);
     const [id] = installs(box);
     assert.match(id, /^truenas-mcp-0\.1\.16-[0-9a-f]{12}$/);
-    assert.ok(existsSync(join(box, 'home', 'packages', id, '.complete')));
+    assert.ok(existsSync(join(box, 'home', '.cache', 'truenas-mcp', 'packages', id, '.complete')));
     const report = JSON.parse(readFileSync(join(box, 'report.json'), 'utf8'));
     assert.deepEqual(report.argv.slice(0, 2), ['serve', '--config']);
     assert.equal(report.keyMatches, true);

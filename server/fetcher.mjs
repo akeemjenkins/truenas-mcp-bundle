@@ -497,7 +497,7 @@ export async function ensureInstalled(options) {
   const lockText = readFileSync(o.lockPath, 'utf8');
   const lockSha256 = createHash('sha256').update(lockText).digest('hex');
   const id = installId(lockText);
-  const packagesDir = join(o.home, 'packages');
+  const packagesDir = join(o.home, '.cache', 'truenas-mcp', 'packages');
   const dir = join(packagesDir, id);
   const nodeModules = join(dir, 'node_modules');
   if (readMarker(dir, lockSha256)) return { nodeModules, installed: false, dir };

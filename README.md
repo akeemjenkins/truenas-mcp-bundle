@@ -75,18 +75,18 @@ scripts are run.
 
 | What | Where | In mcphost |
 |---|---|---|
-| Installed packages | `$HOME/packages/truenas-mcp-<version>-<hash>/node_modules` | `/data/servers/<name>/home/packages/...` |
+| Installed packages | `$HOME/.cache/truenas-mcp/packages/truenas-mcp-<version>-<hash>/node_modules` | `/data/servers/<name>/home/.cache/truenas-mcp/packages/...` |
 | Config file (no API key) | `$TMPDIR/truenas-mcp-XXXXXX/config.json`, removed on exit | `/data/servers/<name>/tmp/...` |
 
 `<hash>` is part of the SHA-256 of the lockfile. A new bundle version has a
 new lockfile, so it installs into a new folder. The old folder is removed
-after the new install succeeds. Other folders in `$HOME/packages` are left
+after the new install succeeds. Other folders in `$HOME/.cache/truenas-mcp/packages` are left
 alone.
 
 ### Download again
 
-Delete `$HOME/packages` and restart the server. In mcphost that is
-`/data/servers/<name>/home/packages`.
+Delete `$HOME/.cache/truenas-mcp/packages` and restart the server. In mcphost that is
+`/data/servers/<name>/home/.cache/truenas-mcp/packages`.
 
 Removing the server in mcphost and adding it again also works, but it clears
 the server's settings too.
@@ -176,7 +176,7 @@ So a wrong address shows up in tool results and in the log, not as a crash.
 1. reads the settings from the environment variables the manifest sets;
 2. checks them, and exits with a clear message on stderr if one is missing
    or wrong (exit code 78);
-3. makes sure `@truenas/mcp` is installed under `$HOME/packages`, and
+3. makes sure `@truenas/mcp` is installed under `$HOME/.cache/truenas-mcp/packages`, and
    downloads it if not (see [First start](#first-start));
 4. writes a config file for the upstream server into a new private directory
    in the temp directory (`$TMPDIR/truenas-mcp-XXXXXX/config.json`, mode

@@ -10,7 +10,7 @@ The bundle contains no TrueNAS code and no npm package. On first start the
 launcher downloads the unmodified npm package @truenas/mcp and its
 dependencies from https://registry.npmjs.org/: exactly the versions pinned in
 server/package-lock.json, each checked against the lockfile's sha512
-integrity. It installs them under $HOME/packages and runs them from there.
+integrity. It installs them under $HOME/.cache/truenas-mcp/packages and runs them from there.
 
 Those packages are not covered by LICENSE. Their licenses are their authors':
 

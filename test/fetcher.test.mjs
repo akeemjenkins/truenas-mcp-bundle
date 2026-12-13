@@ -255,8 +255,8 @@ describe('ensureInstalled', () => {
     const r = await ensureInstalled({ home, lockPath, fetch: reg.fetch, log: quiet });
     assert.equal(r.installed, true);
     const id = installId(readFileSync(lockPath, 'utf8'));
-    assert.equal(r.nodeModules, join(home, 'packages', id, 'node_modules'));
-    assert.deepEqual(tree(join(home, 'packages')), [
+    assert.equal(r.nodeModules, join(home, '.cache', 'truenas-mcp', 'packages', id, 'node_modules'));
+    assert.deepEqual(tree(join(home, '.cache', 'truenas-mcp', 'packages')), [
       id,
       `${id}/.complete`,
       `${id}/node_modules`,
@@ -292,13 +292,13 @@ describe('ensureInstalled', () => {
     const lockPath = writeLock(box, reg.lock);
     const home = join(box, 'home');
     const id = installId(readFileSync(lockPath, 'utf8'));
-    mkdirSync(join(home, 'packages', id, 'node_modules', 'dep'), { recursive: true });
-    writeFileSync(join(home, 'packages', id, 'node_modules', 'dep', 'half-written.js'), '');
+    mkdirSync(join(home, '.cache', 'truenas-mcp', 'packages', id, 'node_modules', 'dep'), { recursive: true });
+    writeFileSync(join(home, '.cache', 'truenas-mcp', 'packages', id, 'node_modules', 'dep', 'half-written.js'), '');
     const r = await ensureInstalled({ home, lockPath, fetch: reg.fetch, log: quiet });
     assert.equal(r.installed, true);
     assert.ok(existsSync(join(r.nodeModules, '@truenas/mcp/dist/cli.js')));
     assert.ok(!existsSync(join(r.nodeModules, 'dep/half-written.js')));
-    assert.ok(existsSync(join(home, 'packages', id, '.complete')));
+    assert.ok(existsSync(join(home, '.cache', 'truenas-mcp', 'packages', id, '.complete')));
   });
 
   it('refuses an integrity mismatch before anything is written', async () => {
@@ -311,7 +311,7 @@ describe('ensureInstalled', () => {
       assert.match(error.message, /zzz.*integrity mismatch/);
       return true;
     });
-    assert.deepEqual(tree(join(home, 'packages')), [], 'no install, no temp directory');
+    assert.deepEqual(tree(join(home, '.cache', 'truenas-mcp', 'packages')), [], 'no install, no temp directory');
   });
 
   it('refuses a lockfile entry outside registry.npmjs.org without downloading anything', async () => {
@@ -336,7 +336,7 @@ describe('ensureInstalled', () => {
         return true;
       },
     );
-    assert.deepEqual(tree(join(home, 'packages')), []);
+    assert.deepEqual(tree(join(home, '.cache', 'truenas-mcp', 'packages')), []);
   });
 
   it('retries a failed download, but not a 404', async () => {
@@ -417,7 +417,7 @@ describe('ensureInstalled', () => {
     ]);
     assert.equal(a.nodeModules, b.nodeModules);
     assert.ok(existsSync(join(a.nodeModules, 'dep/node_modules/inner/package.json')));
-    assert.deepEqual(readdirSync(join(home, 'packages')), [installId(readFileSync(lockPath, 'utf8'))]);
+    assert.deepEqual(readdirSync(join(home, '.cache', 'truenas-mcp', 'packages')), [installId(readFileSync(lockPath, 'utf8'))]);
   });
 
   it('removes older installs and stale temp directories after a new install, and nothing else', async () => {
@@ -425,7 +425,7 @@ describe('ensureInstalled', () => {
     const reg = sampleRegistry();
     const lockPath = writeLock(box, reg.lock);
     const home = join(box, 'home');
-    const packages = join(home, 'packages');
+    const packages = join(home, '.cache', 'truenas-mcp', 'packages');
     mkdirSync(join(packages, 'truenas-mcp-0.1.15-aaaaaaaaaaaa', 'node_modules'), { recursive: true });
     writeFileSync(join(packages, 'truenas-mcp-0.1.15-aaaaaaaaaaaa', '.complete'), '{}');
     mkdirSync(join(packages, '.truenas-mcp-tmp-old'), { recursive: true });
