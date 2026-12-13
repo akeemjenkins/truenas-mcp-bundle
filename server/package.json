@@ -1,0 +1,13 @@
+{
+  "name": "truenas-mcp-bundle-server",
+  "private": true,
+  "description": "Runtime dependencies shipped inside the bundle: the unmodified @truenas/mcp package.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "@truenas/mcp": "0.1.16"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
