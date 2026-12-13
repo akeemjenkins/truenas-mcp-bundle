@@ -9,7 +9,9 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { X509Certificate } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { createServer } from 'node:https';
 import { join } from 'node:path';
 import { before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -120,6 +122,56 @@ describe(`bundle ${version}`, () => {
     assert.equal(exit.code, 0);
     assert.deepEqual(server.state.nonJson, [], 'stdout carried only JSON-RPC');
     assert.deepEqual(readdirSync(join(box, 'tmp')), [], 'the config directory is removed on exit');
+  });
+
+  // A TLS listener with a fresh self-signed certificate stands in for the
+  // NAS's web server. It is not TrueNAS, so a connection that passes the
+  // certificate check fails later, at version discovery.
+  const haveOpenssl = (() => {
+    try {
+      execFileSync('openssl', ['version'], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  it('pins the certificate from an openssl-style fingerprint', { skip: !haveOpenssl && 'needs openssl' }, async () => {
+    const box = freshBox();
+    execFileSync('openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=fake-nas',
+      '-keyout', join(box, 'key.pem'), '-out', join(box, 'cert.pem'),
+    ], { stdio: 'ignore' });
+    const cert = readFileSync(join(box, 'cert.pem'));
+    const tls = createServer({ key: readFileSync(join(box, 'key.pem')), cert }, (_, res) => {
+      res.writeHead(404);
+      res.end();
+    });
+    tls.on('upgrade', (_, socket) => socket.destroy());
+    await new Promise((resolve) => tls.listen(0, '127.0.0.1', resolve));
+    const host = `127.0.0.1:${tls.address().port}`;
+    const right = `sha256 Fingerprint=${new X509Certificate(cert).fingerprint256}`;
+    const wrong = `sha256 Fingerprint=${Array(32).fill('AB').join(':')}`;
+    try {
+      const values = { host, username: 'mcp-readonly', api_key: FAKE_KEY };
+      const pinned = launchEnv(box, { ...values, tls_fingerprint: right });
+      const ok = await runToEnd(pinned.launch.command, pinned.launch.args, pinned.env);
+      assert.equal(ok.stdout, '');
+      assert.doesNotMatch(ok.stderr, /has changed|certificate/i, ok.stderr);
+      assert.match(ok.stderr, /is not connected/);
+
+      const mismatched = launchEnv(box, { ...values, tls_fingerprint: wrong, allow_self_signed: true });
+      const refused = await runToEnd(mismatched.launch.command, mismatched.launch.args, mismatched.env);
+      assert.equal(refused.stdout, '');
+      assert.match(refused.stderr, /fingerprint only/, 'the pin wins over allow_self_signed');
+      assert.match(refused.stderr, /TLS certificate of "truenas" at 127\.0\.0\.1:\d+ has changed/);
+
+      const unpinned = launchEnv(box, values);
+      const untrusted = await runToEnd(unpinned.launch.command, unpinned.launch.args, unpinned.env);
+      assert.match(untrusted.stderr, /is not connected/);
+      assert.match(untrusted.stderr, /certificate/i, 'a self-signed certificate is refused without a pin');
+    } finally {
+      tls.close();
+    }
   });
 
   it('fails fast with a clear message when settings are missing', async () => {
