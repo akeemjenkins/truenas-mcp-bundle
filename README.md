@@ -18,20 +18,27 @@ but any MCPB host with Node.js 22 or later can run it, such as Claude Desktop.
 The upstream server is in early access. Its authors say not to connect it to
 production systems.
 
-## Read-only for now
+## Read-only unless you allow changes
 
-The bundle turns off every tool that changes the NAS. You can read pools,
-datasets, snapshots, shares, apps, VMs, alerts and health. You cannot create,
-change, start, stop or delete anything.
+By default the bundle turns off every tool that changes the NAS. You can
+read pools, datasets, snapshots, shares, apps, VMs, alerts and health, but
+not create, change, start, stop or delete anything.
 
-Why: the server asks a person to confirm each change. It does this through
-an MCP feature called elicitation: the MCP client shows a form. mcphost
-forwards tools only, not elicitation, so the server would refuse every change
-anyway. Read-only mode also hides those tools, so the assistant does not try
-them.
+Turn on **Allow changes** to offer those tools too. The server still asks
+you before every change: it shows what it will do (the exact API calls) as
+a prompt in your MCP client, through an MCP feature called elicitation, and
+makes the change only if you accept. Declining, closing the prompt or not
+answering within 5 minutes changes nothing. A client that cannot show the
+prompt gets an error instead of a change (the launcher sets
+`"requireElicitation": true`).
 
-There is no setting to turn this off. The launcher always writes
-`"readOnly": true`.
+mcphost passes that prompt through to the client that made the call, from
+mcphost 159dfa7 on. Claude Code shows it as a dialog.
+
+The API key's user also needs TrueNAS permission for the change: with a
+read-only user (below), change tools answer with a permission error. For
+changes, give the user a role that allows them, or a second key for a user
+that has one.
 
 ## Install in mcphost
 
@@ -108,6 +115,7 @@ the server's settings too.
 | Certificate fingerprint (SHA-256) | no, but recommended | The SHA-256 fingerprint of the NAS certificate. The server then accepts exactly that certificate. This is the safe way to trust TrueNAS's self-signed certificate. |
 | Accept any certificate (less safe) | no | Accepts whatever certificate the NAS presents. Someone on your network could pose as the NAS and capture the API key. Use the fingerprint instead. Ignored when a fingerprint is set. |
 | System name | no | The name the assistant uses for this NAS. Default: `truenas`. |
+| Allow changes | no | Off (default): read-only. On: tools that change the NAS are offered, and each change asks you first in your MCP client. See [Read-only unless you allow changes](#read-only-unless-you-allow-changes). |
 
 If the certificate is signed by a CA the server trusts, leave both
 certificate settings empty.
@@ -188,7 +196,8 @@ So a wrong address shows up in tool results and in the log, not as a crash.
 4. writes a config file for the upstream server into a new private directory
    in the temp directory (`$TMPDIR/truenas-mcp-XXXXXX/config.json`, mode
    0600). The config names the environment variable that holds the API key
-   (`apiKeyEnv`), so the key is not in the file. It sets `readOnly: true`.
+   (`apiKeyEnv`), so the key is not in the file. It sets `readOnly: true`,
+   or, with **Allow changes**, `readOnly: false` and `requireElicitation: true`.
 5. runs the upstream CLI, `truenas-mcp serve --config <file>`, in the same
    process. From then on the upstream server owns stdin, stdout, signals and
    the exit code.

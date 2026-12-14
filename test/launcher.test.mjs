@@ -165,6 +165,21 @@ describe('buildConfig', () => {
     assert.ok(!('apiKey' in config.systems[0]));
   });
 
+  it('allows changes only when allow_changes is true, and then still requires a confirmation prompt', () => {
+    const on = buildConfig(readSettings({ ...base(), [ENV.allowChanges]: 'true' }));
+    assert.equal(on.readOnly, false);
+    assert.equal(on.systems[0].readOnly, false);
+    assert.equal(on.requireElicitation, true);
+    for (const value of ['false', '', undefined]) {
+      const env = { ...base() };
+      if (value !== undefined) env[ENV.allowChanges] = value;
+      const off = buildConfig(readSettings(env));
+      assert.equal(off.readOnly, true, `allow_changes=${value}`);
+      assert.equal(off.systems[0].readOnly, true, `allow_changes=${value}`);
+    }
+    assert.match(problemsOf({ ...base(), [ENV.allowChanges]: 'yes please' })[0], /Allow changes: .* is not true or false/);
+  });
+
   it('adds tlsFingerprint or allowSelfSigned, never both', () => {
     const pinned = buildConfig(readSettings({ ...base(), [ENV.tlsFingerprint]: FP_HEX, [ENV.allowSelfSigned]: 'true' }));
     assert.equal(pinned.systems[0].tlsFingerprint, FP_COLON);
@@ -213,6 +228,14 @@ describe('upstream @truenas/mcp', { skip: haveUpstream ? false : 'run "npm run s
       { ...base(), [ENV.allowSelfSigned]: 'true' },
       { ...base(), [ENV.host]: '[fd00::10]:8443', [ENV.tlsFingerprint]: `sha256 Fingerprint=${FP_COLON}`, [ENV.systemName]: 'home' },
     ];
+    const writable = parseConfig(
+      JSON.stringify(buildConfig(readSettings({ ...base(), [ENV.allowChanges]: 'true' }))),
+      'test',
+      { TRUENAS_API_KEY: FAKE_KEY },
+    );
+    assert.equal(writable.readOnly, false);
+    assert.equal(writable.systems[0].readOnly, false);
+    assert.equal(writable.requireElicitation, true);
     for (const env of variants) {
       const settings = readSettings(env);
       const parsed = parseConfig(JSON.stringify(buildConfig(settings)), 'test', { TRUENAS_API_KEY: settings.apiKey });

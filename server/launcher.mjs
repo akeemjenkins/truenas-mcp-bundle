@@ -10,9 +10,10 @@
 // - stdout is the MCP channel. Nothing here writes to stdout.
 // - The API key is never written to disk. The config names the environment
 //   variable that holds it ("apiKeyEnv"), and the server reads it from there.
-// - The config always sets "readOnly": true. Changes are disabled for now,
-//   because hosts that only forward tools cannot show the server's
-//   confirmation prompts (elicitation).
+// - The config sets "readOnly": true unless the user turns on "Allow
+//   changes". Even then upstream asks a person to confirm every change
+//   through the MCP client (elicitation), and "requireElicitation": true
+//   makes it refuse every change for a client that cannot ask.
 
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -29,6 +30,7 @@ export const ENV = Object.freeze({
   tlsFingerprint: 'TRUENAS_TLS_FINGERPRINT',
   allowSelfSigned: 'TRUENAS_ALLOW_SELF_SIGNED',
   systemName: 'TRUENAS_SYSTEM_NAME',
+  allowChanges: 'TRUENAS_ALLOW_CHANGES',
 });
 
 export const DEFAULT_SYSTEM_NAME = 'truenas';
@@ -112,12 +114,12 @@ export function normalizeFingerprint(value) {
   return hex.replace(/(..)(?!$)/g, '$1:');
 }
 
-function parseBoolean(value) {
+function parseBoolean(value, title) {
   if (value === undefined) return { value: false };
   const lower = value.toLowerCase();
   if (lower === 'true' || lower === '1' || lower === 'yes') return { value: true };
   if (lower === 'false' || lower === '0' || lower === 'no') return { value: false };
-  return { problem: `Allow self-signed certificate: "${value}" is not true or false` };
+  return { problem: `${title}: "${value}" is not true or false` };
 }
 
 /**
@@ -125,7 +127,7 @@ function parseBoolean(value) {
  * problem at once. Never quotes the API key.
  *
  * @returns {{ host: string, username: string, apiKey: string, systemName: string,
- *   tlsFingerprint?: string, allowSelfSigned: boolean, notes: string[] }}
+ *   tlsFingerprint?: string, allowSelfSigned: boolean, allowChanges: boolean, notes: string[] }}
  */
 export function readSettings(env = process.env) {
   const problems = [];
@@ -167,7 +169,7 @@ export function readSettings(env = process.env) {
     }
   }
 
-  const selfSigned = parseBoolean(read(env, ENV.allowSelfSigned));
+  const selfSigned = parseBoolean(read(env, ENV.allowSelfSigned), 'Allow self-signed certificate');
   if (selfSigned.problem) problems.push(selfSigned.problem);
   let allowSelfSigned = selfSigned.value === true;
   if (allowSelfSigned && tlsFingerprint !== undefined) {
@@ -186,6 +188,9 @@ export function readSettings(env = process.env) {
     problems.push('System name must be at most 64 characters, without control characters');
   }
 
+  const changes = parseBoolean(read(env, ENV.allowChanges), 'Allow changes');
+  if (changes.problem) problems.push(changes.problem);
+
   if (problems.length > 0) throw new SettingsError(problems);
   return {
     host,
@@ -194,6 +199,7 @@ export function readSettings(env = process.env) {
     systemName,
     ...(tlsFingerprint !== undefined ? { tlsFingerprint } : {}),
     allowSelfSigned,
+    allowChanges: changes.value === true,
     notes,
   };
 }
@@ -201,18 +207,21 @@ export function readSettings(env = process.env) {
 /**
  * The config file contents for upstream's strict schema. Holds no secret:
  * the key is read from the environment variable named by apiKeyEnv.
+ * Read-only unless allowChanges; with it, every change still needs the
+ * user's confirmation through the MCP client (requireElicitation).
  */
 export function buildConfig(settings) {
+  const readOnly = !settings.allowChanges;
   const system = {
     name: settings.systemName,
     host: settings.host,
     username: settings.username,
     apiKeyEnv: ENV.apiKey,
-    readOnly: true,
+    readOnly,
   };
   if (settings.tlsFingerprint !== undefined) system.tlsFingerprint = settings.tlsFingerprint;
   else if (settings.allowSelfSigned) system.allowSelfSigned = true;
-  return { systems: [system], readOnly: true };
+  return readOnly ? { systems: [system], readOnly } : { systems: [system], readOnly, requireElicitation: true };
 }
 
 /**

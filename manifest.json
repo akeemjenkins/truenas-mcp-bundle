@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "truenas-mcp",
   "display_name": "TrueNAS",
-  "version": "1.0.1",
-  "description": "Read-only access to a TrueNAS system: pools, datasets, snapshots, shares, apps, VMs, alerts and health.",
-  "long_description": "Runs the official TrueNAS MCP server (npm package `@truenas/mcp`, https://github.com/truenas/mcp) unmodified, with a small launcher that turns these settings into its config file. This bundle is not made by TrueNAS.\n\n**First start needs internet access.** The bundle contains no TrueNAS code. On first start it downloads the exact `@truenas/mcp` version it pins, and its dependencies (about 8 MB), from registry.npmjs.org, checks each against the pinned sha512, and installs them under `$HOME/packages`. This takes a few seconds. Later starts reuse that install and need no internet. Those packages keep their authors' licenses (AGPL-3.0-only for `@truenas/mcp`).\n\n**Read-only for now.** Tools that change the NAS are turned off. The server asks a person to confirm each change through a prompt in the MCP client (elicitation), and some hosts, such as mcphost, cannot show that prompt yet.\n\n**Setup.** In TrueNAS, create a user for this server, give it read-only access (for example, add it to the group `truenas_readonly_administrators`), and create an API key for that user. Then enter the NAS address, the username and the key here. TrueNAS uses a self-signed certificate unless you installed another one: pin it with its SHA-256 fingerprint.\n\nThe API key is passed to the server as an environment variable and is never written to disk.\n\nThe upstream server is early access: its authors advise against connecting it to production systems.",
+  "version": "1.1.0",
+  "description": "TrueNAS for your assistant: pools, datasets, snapshots, shares, apps, VMs, alerts and health. Read-only unless you allow changes, and every change asks you first.",
+  "long_description": "Runs the official TrueNAS MCP server (npm package `@truenas/mcp`, https://github.com/truenas/mcp) unmodified, with a small launcher that turns these settings into its config file. This bundle is not made by TrueNAS.\n\n**First start needs internet access.** The bundle contains no TrueNAS code. On first start it downloads the exact `@truenas/mcp` version it pins, and its dependencies (about 8 MB), from registry.npmjs.org, checks each against the pinned sha512, and installs them under `$HOME/packages`. This takes a few seconds. Later starts reuse that install and need no internet. Those packages keep their authors' licenses (AGPL-3.0-only for `@truenas/mcp`).\n\n**Read-only unless you allow changes.** Tools that change the NAS are off until you turn on **Allow changes**. Even then, the server shows you each change before making it, as a prompt in your MCP client (elicitation), and makes it only if you accept. A client that cannot show that prompt cannot make changes. mcphost passes the prompt through to the client that made the call (mcphost 159dfa7 or later).\n\n**Setup.** In TrueNAS, create a user for this server, give it read-only access (for example, add it to the group `truenas_readonly_administrators`), and create an API key for that user. Then enter the NAS address, the username and the key here. TrueNAS uses a self-signed certificate unless you installed another one: pin it with its SHA-256 fingerprint.\n\nThe API key is passed to the server as an environment variable and is never written to disk.\n\nThe upstream server is early access: its authors advise against connecting it to production systems.",
   "author": {
     "name": "akeemjenkins",
     "url": "https://github.com/akeemjenkins"
@@ -28,7 +28,8 @@
         "TRUENAS_API_KEY": "${user_config.api_key}",
         "TRUENAS_TLS_FINGERPRINT": "${user_config.tls_fingerprint}",
         "TRUENAS_ALLOW_SELF_SIGNED": "${user_config.allow_self_signed}",
-        "TRUENAS_SYSTEM_NAME": "${user_config.system_name}"
+        "TRUENAS_SYSTEM_NAME": "${user_config.system_name}",
+        "TRUENAS_ALLOW_CHANGES": "${user_config.allow_changes}"
       }
     }
   },
@@ -71,6 +72,13 @@
       "description": "Optional. The name the assistant uses for this NAS in tool calls and results. Default: truenas.",
       "required": false,
       "default": "truenas"
+    },
+    "allow_changes": {
+      "type": "boolean",
+      "title": "Allow changes",
+      "description": "Off: read-only, and the tools that change the NAS are hidden. On: those tools are offered, and each change is shown to you first as a prompt in your MCP client (for example Claude Code), and made only if you accept; a client that cannot show the prompt cannot make changes. The API key's user also needs the TrueNAS permissions for the changes you want: a read-only user still gets permission errors.",
+      "required": false,
+      "default": false
     }
   },
   "tools_generated": true,

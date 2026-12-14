@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.akeemjenkins/truenas-mcp",
   "title": "TrueNAS",
-  "description": "Bundle of the official TrueNAS MCP server, read-only: pools, datasets, shares, apps, VMs, alerts.",
+  "description": "TrueNAS MCP server bundle: pools, datasets, shares, apps, VMs. Opt-in changes, each one confirmed.",
   "version": "0.0.0",
   "websiteUrl": "https://github.com/akeemjenkins/truenas-mcp-bundle",
   "repository": {
