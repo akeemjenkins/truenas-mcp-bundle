@@ -46,6 +46,13 @@ mcphost needs a version that runs `node` bundles.
 
 The server starts when the required settings are filled in.
 
+mcphost then shows **Signed in** next to **Running** once the NAS accepts
+the API key, and **Not signed in** when it cannot connect or the key is
+rejected; that badge leads to the settings. It reads upstream's
+`systems_connection_status`, which the manifest names for mcphost under
+`_meta["io.github.akeemjenkins.mcphost"].sign_in_status`. The check is not
+counted as a tool call. Other hosts ignore that entry.
+
 ## First start
 
 The first start needs internet access to registry.npmjs.org. It downloads
