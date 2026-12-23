@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "dependencies": {
-    "@truenas/mcp": "0.1.16"
+    "@truenas/mcp": "0.2.4"
   },
   "engines": {
     "node": ">=22"
